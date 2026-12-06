@@ -8,6 +8,7 @@
     "deploy": "node scripts/deploy.js",
     "verify:proof": "node scripts/verify_proof.js",
     "frontend:dev": "npm --prefix frontend run dev",
-    "frontend:build": "npm --prefix frontend run build"
+    "frontend:build": "npm --prefix frontend run build",
+    "pages": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/publish_pages.ps1"
   }
 }

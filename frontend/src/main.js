@@ -116,7 +116,7 @@ function reportCard(report) {
   return `<div class="timeline-item"><div class="timeline-track"><div class="timeline-node">${escapeHtml(String(report.id).slice(-2))}</div></div><article class="report-card"><div class="report-top"><div><div class="report-title">Report #${escapeHtml(report.id)}</div><div class="report-meta">Submitter ${escapeHtml(report.submitter || 'unknown')} · Created ${escapeHtml(created)}</div></div><span class="status-badge ${statusClass(status)}">${escapeHtml(status)}</span></div><div class="report-grid"><div class="report-field"><span>Claimed severity</span><strong>Tier ${escapeHtml(report.claimed_tier)}</strong></div><div class="report-field"><span>Confirmed severity</span><strong>${escapeHtml(confirmed)}</strong></div><div class="report-field"><span>Validator outcome</span><strong>${escapeHtml(report.verdict || '—')}</strong></div></div><div class="report-grid"><div class="report-field"><span>Archive evidence</span><strong><a class="tx-link" href="${escapeHtml(report.archive_url)}" target="_blank" rel="noopener">View immutable snapshot ↗</a></strong></div><div class="report-field"><span>Commit</span><strong>${escapeHtml(report.commit_sha || '—')}</strong></div><div class="report-field"><span>Judgment</span><strong>${escapeHtml(judged)}</strong></div></div>${report.verbatim_quote ? `<div class="quote-line">“${escapeHtml(report.verbatim_quote)}”</div>` : ''}${report.submit_tx ? `<div style="margin-top:8px"><a class="tx-link" href="https://explorer-studio.genlayer.com/tx/${escapeHtml(report.submit_tx)}" target="_blank" rel="noopener">Submission transaction ↗</a></div>` : ''}${status === 'PENDING' ? `<div style="margin-top:10px"><button class="btn primary" type="button" data-judge="${escapeHtml(report.id)}">Run validator judgment</button></div>` : ''}</article></div>`;
 }
 
-function renderReports(reports, errorMessage = '') {
+function renderReports(reports, errorMessage = '', totalCount = null) {
   const container = document.getElementById('reports-container');
   const filter = document.getElementById('timeline-filter').value;
   const filtered = reports.filter(report => filter === 'ALL' || String(report.status || 'PENDING').toUpperCase() === filter);
@@ -125,9 +125,15 @@ function renderReports(reports, errorMessage = '') {
     : filtered.length
       ? [...filtered].sort((a, b) => Number(b.id) - Number(a.id)).map(reportCard).join('')
       : '<div class="empty">No reports have been submitted yet.</div>';
-  document.getElementById('stat-reports').textContent = errorMessage ? '—' : reports.length;
-  document.getElementById('stat-confirmed').textContent = errorMessage ? '—' : reports.filter(r => r.confirmed_tier !== null && r.confirmed_tier !== undefined).length;
-  document.getElementById('stat-pending').textContent = errorMessage ? '—' : reports.filter(r => String(r.status || 'PENDING').toUpperCase() === 'PENDING').length;
+  const total = typeof totalCount === 'number' ? totalCount : reports.length;
+  const partial = total > reports.length;
+  document.getElementById('stat-reports').textContent = errorMessage ? '—' : total;
+  document.getElementById('stat-confirmed').textContent = errorMessage
+    ? '—'
+    : `${reports.filter(r => r.confirmed_tier !== null && r.confirmed_tier !== undefined).length}${partial ? '+' : ''}`;
+  document.getElementById('stat-pending').textContent = errorMessage
+    ? '—'
+    : `${reports.filter(r => String(r.status || 'PENDING').toUpperCase() === 'PENDING').length}${partial ? '+' : ''}`;
   document.getElementById('last-sync').textContent = errorMessage
     ? 'SYNC FAILED'
     : `SYNC LIVE · ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
@@ -155,15 +161,16 @@ async function refreshSoon(delay = 0) {
 async function loadReports() {
   const reports = [];
   let liveRpcSucceeded = false;
+  let reportCount = 0;
 
   try {
     const countValue = await readWithRetry(() => readContract(BUG_REPORT_ADDR, 'get_report_count'));
-    const reportCount = Number(countValue);
+    reportCount = Number(countValue);
 
     if (Number.isFinite(reportCount) && reportCount > 0) {
       liveRpcSucceeded = true;
       const newestIds = Array.from(
-        { length: Math.min(6, reportCount) },
+        { length: Math.min(10, reportCount) },
         (_, index) => reportCount - index
       );
 
@@ -191,7 +198,7 @@ async function loadReports() {
   const previousReports = reportsCache;
   reportsCache = reports;
   if (liveRpcSucceeded) {
-    renderReports(reports);
+    renderReports(reports, '', reportCount);
   } else if (previousReports.length === 0) {
     renderReports([], 'The live StudioNet RPC could not be reached. Check your network and retry.');
   } else {
