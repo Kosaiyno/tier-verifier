@@ -1,0 +1,22 @@
+{
+  "TierDefinitions": {
+    "name": "TierDefinitions",
+    "file": "tier_definitions.py",
+    "address": "0x204EA9E49E9e42e6Cd8357Eb6106F3E5Af9D389F",
+    "txHash": "0xd8fffeb90f758d5fe93907cc64d84ec9536d83b78ca67ff5f7e838e6ba0a53f0",
+    "status": "ACCEPTED",
+    "consensus": "MAJORITY_AGREE",
+    "explorerUrl": "https://explorer-studio.genlayer.com/address/0x204EA9E49E9e42e6Cd8357Eb6106F3E5Af9D389F",
+    "txExplorerUrl": "https://explorer-studio.genlayer.com/tx/0xd8fffeb90f758d5fe93907cc64d84ec9536d83b78ca67ff5f7e838e6ba0a53f0"
+  },
+  "BugReport": {
+    "name": "BugReport",
+    "file": "bug_report.py",
+    "address": "0xef0fDda7FA2831C2043F8c2B3E613F123fC52799",
+    "txHash": "0xbbd47dc5bece693ce119121bb1f99505f840888bb1aca21dda9303c65d0654aa",
+    "status": "ACCEPTED",
+    "consensus": "MAJORITY_AGREE",
+    "explorerUrl": "https://explorer-studio.genlayer.com/address/0xef0fDda7FA2831C2043F8c2B3E613F123fC52799",
+    "txExplorerUrl": "https://explorer-studio.genlayer.com/tx/0xbbd47dc5bece693ce119121bb1f99505f840888bb1aca21dda9303c65d0654aa"
+  }
+}

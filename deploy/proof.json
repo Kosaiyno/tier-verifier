@@ -1,0 +1,82 @@
+{
+  "project": "Exploit Root-Cause & Tier Verifier",
+  "description": "AI validators confirm whether a disclosed exploit matches its claimed severity tier, against the exact pinned archive.org code. Confirmation-only, no payout.",
+  "network": {
+    "name": "GenLayer StudioNet",
+    "chainId": 61999,
+    "rpcUrl": "https://studio.genlayer.com/api",
+    "explorerUrl": "https://explorer-studio.genlayer.com"
+  },
+  "genvmRunnerHash": "py-genlayer:1jb45aa8ynh2a9c9xn3b7qqh8sm5q93hwfp7jqmwsfhh8jpz09h6",
+  "deployerAddress": "0xBbb414E6867d8bb1c81b169AE53Dc453945e19f4",
+  "sourceCommit": "local",
+  "generatedAt": "2026-12-05",
+  "demoCasesFile": "deploy/demo_cases.json",
+  "contracts": {
+    "TierDefinitions": {
+      "name": "TierDefinitions",
+      "file": "contracts/tier_definitions.py",
+      "address": "0x204EA9E49E9e42e6Cd8357Eb6106F3E5Af9D389F",
+      "txHash": "0xd8fffeb90f758d5fe93907cc64d84ec9536d83b78ca67ff5f7e838e6ba0a53f0",
+      "status": "ACCEPTED",
+      "consensus": "MAJORITY_AGREE",
+      "explorerUrl": "https://explorer-studio.genlayer.com/address/0x204EA9E49E9e42e6Cd8357Eb6106F3E5Af9D389F",
+      "txExplorerUrl": "https://explorer-studio.genlayer.com/tx/0xd8fffeb90f758d5fe93907cc64d84ec9536d83b78ca67ff5f7e838e6ba0a53f0"
+    },
+    "BugReport": {
+      "name": "BugReport",
+      "file": "contracts/bug_report.py",
+      "address": "0xef0fDda7FA2831C2043F8c2B3E613F123fC52799",
+      "txHash": "0xbbd47dc5bece693ce119121bb1f99505f840888bb1aca21dda9303c65d0654aa",
+      "status": "ACCEPTED",
+      "consensus": "MAJORITY_AGREE",
+      "explorerUrl": "https://explorer-studio.genlayer.com/address/0xef0fDda7FA2831C2043F8c2B3E613F123fC52799",
+      "txExplorerUrl": "https://explorer-studio.genlayer.com/tx/0xbbd47dc5bece693ce119121bb1f99505f840888bb1aca21dda9303c65d0654aa"
+    }
+  },
+  "wiringTx": {
+    "description": "BugReport.set_tier_definitions_address(TierDefinitions)",
+    "txHash": "0x0277c0eaebe36c9985ee3efb7231ef7946afd6b69b509ec56c79fcbe2e99d689",
+    "status": "ACCEPTED",
+    "consensus": "MAJORITY_AGREE"
+  },
+  "tierDefinitions": {
+    "tier1": {
+      "definition": "Logic bug with no fund or asset impact — a coding error that does not allow any theft, drain, or locking of user funds.",
+      "hash": "56fb6235567f95ef4b19400541ffd3c7ea4828366d2f34ade11369a48bc755f4"
+    },
+    "tier2": {
+      "definition": "Exploit requires special permissions or rare preconditions — attacker needs privileged access (owner, admin, whitelist) or extremely rare conditions to exploit.",
+      "hash": "114db1eda95803d91688955550e0692055da0d16855fb2e45d37c177ef5e309f"
+    },
+    "tier3": {
+      "definition": "Attacker can drain or lock funds without special permissions — any user can trigger the vulnerability to steal or lock funds.",
+      "hash": "737f7e7a83a5a060799eb60e626b523c15771bc340733a29602164a66c8d8334"
+    },
+    "tier4": {
+      "definition": "Attacker can take over contract ownership or admin control — vulnerability grants full ownership or administrative control of the contract.",
+      "hash": "a65215e675eef67ee1ff5e0b269c502763cfdfde8f12dafbefe42b1d739b25d5"
+    }
+  },
+  "designRulesCompliance": {
+    "llmNeverSetsAmounts": true,
+    "oneNarrowJudgmentPerTx": true,
+    "verbatimQuotePlusValidatorRecheck": true,
+    "ImmutableEvidenceArchiveOrgId": true,
+    "VagueInputsRejectedUpFront": true,
+    "DeadlineDeterministicFallback": true,
+    "PromptInjectionBlocked": true,
+    "NoMoneyMoves": true,
+    "FinalityCallbackPattern": false,
+    "AppealWindowShown": false
+  },
+  "limitations": [
+    "No payout logic in this version (confirmation-only)",
+    "Frontend submission flow depends on a browser-compatible GenLayer SDK and wallet",
+    "Finality callback (emit on='finalized') not yet implemented",
+    "Appeal window UI not yet shown",
+    "Two demo cases use placeholder commit SHAs; the authoritative evidence is the archive.org snapshot URL, which validators actually fetch",
+    "One demo judge transaction hash was not retained; on-chain report state is verified directly",
+    "MET case evidence source is archive.org snapshot of GitHub blob page (HTML-wrapped code, not raw file)"
+  ]
+}

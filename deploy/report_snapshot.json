@@ -1,0 +1,47 @@
+[
+  {
+    "id": 1,
+    "submitter": "0xBbb414E6867d8bb1c81b169AE53Dc453945e19f4",
+    "commit_sha": "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2",
+    "archive_url": "https://web.archive.org/web/20170225192839id_/https://github.com/slockit/DAO/blob/develop/DAO.sol",
+    "claimed_tier": 3,
+    "report_text": "The splitDAO function in TheDAO.sol allows recursive calls before balance updates, enabling an attacker to drain funds without special permissions. This is a classic reentrancy vulnerability matching Tier 3 (attacker can drain funds without special permissions).",
+    "status": "NOT_MET",
+    "confirmed_tier": null,
+    "verdict": "REJECTED",
+    "verbatim_quote": "",
+    "rationale": "The successfully loaded archive excerpt does not contain a splitDAO implementation or show recursive calls before balance updates. The reported permissionless fund-draining vulnerability is therefore not verified in the provided pinned code.",
+    "created_at": 0,
+    "judged_at": 0
+  },
+  {
+    "id": 2,
+    "submitter": "0xBbb414E6867d8bb1c81b169AE53Dc453945e19f4",
+    "commit_sha": "0123456789abcdef0123456789abcdef01234567",
+    "archive_url": "https://web.archive.org/web/20180323065826id_/https://github.com/slockit/DAO/blob/v1.0/DAO.sol",
+    "claimed_tier": 4,
+    "report_text": "The DAO.sol contains a vulnerability that allows an attacker to take over contract ownership and admin control. The attacker can become the owner of the contract, matching Tier 4 severity.",
+    "status": "NOT_MET",
+    "confirmed_tier": null,
+    "verdict": "REJECTED",
+    "verbatim_quote": "",
+    "rationale": "The supplied archive excerpt does not establish a vulnerability granting an attacker ownership or full administrative control. Its curator and DAO-splitting declarations do not demonstrate unauthorized takeover, and the report provides no supporting exploit mechanism.",
+    "created_at": 0,
+    "judged_at": 0
+  },
+  {
+    "id": 3,
+    "submitter": "0xBbb414E6867d8bb1c81b169AE53Dc453945e19f4",
+    "commit_sha": "4d08e7b0aec46443bf26547b17d10cb302672835",
+    "archive_url": "https://web.archive.org/web/20170905221619id_/https://github.com/paritytech/parity/blob/4d08e7b0aec46443bf26547b17d10cb302672835/js/src/contracts/snippets/enhanced-wallet.sol",
+    "claimed_tier": 3,
+    "report_text": "The Parity enhanced-wallet.sol contains a function that allows fund drainage without special permissions. The attacker can call the wallet functions directly and drain funds, matching Tier 3 severity.",
+    "status": "MET",
+    "confirmed_tier": 3,
+    "verdict": "CONFIRMED",
+    "verbatim_quote": "function initWallet(address[] _owners, uint _required, uint _daylimit) { initDaylimit(_daylimit); initMultiowned(_owners, _required); }",
+    "rationale": "The WalletLibrary initializer is externally callable and unguarded, so any user can invoke it to become an owner and then call fund-moving owner functions such as execute or kill. This matches the Tier 3 definition of a vulnerability triggerable without special permissions.",
+    "created_at": 0,
+    "judged_at": 0
+  }
+]

@@ -1,0 +1,11 @@
+.env
+
+# Private key and credential files
+*.pem
+*.key
+*private*key*
+private-key*
+
+node_modules/
+dist/
+deploy/demo_results.json
