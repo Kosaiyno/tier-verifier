@@ -110,6 +110,13 @@ async function verifyProof() {
   if (fs.existsSync(demoPath)) {
     const demo = JSON.parse(fs.readFileSync(demoPath, 'utf8'));
     for (const c of demo.cases || []) {
+      if (c.evidenceStatus === 'LEGACY_UNPINNED') {
+        console.log(`  Case ${c.caseId} (${c.name}): legacy on-chain status only; evidence is not pinned under current rules`);
+      } else if (c.evidenceStatus !== 'PINNED') {
+        console.error(`  ✗ Case ${c.caseId} (${c.name}): missing or unknown evidenceStatus`);
+        failed++;
+        continue;
+      }
       if (c.reportId == null) {
         const count = Number(await read(() => client.readContract({
           address: manifest.contracts.BugReport.address,
@@ -124,7 +131,7 @@ async function verifyProof() {
             args: [id]
           }));
           const report = typeof raw === 'string' ? JSON.parse(raw) : raw;
-          if (report.commit_sha === c.commitSha) { created = true; break; }
+          if (report.commit_sha === c.commitSha && report.report_text === c.reportText) { created = true; break; }
         }
         console.log(`  Case ${c.caseId} (${c.name}): ${created ? '✗ injection report was created' : '✓ blocked (no report row)'}`);
         if (created) failed++; else passed++;

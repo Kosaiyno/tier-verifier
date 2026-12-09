@@ -1,5 +1,5 @@
 /**
- * Run Case 2: NOT_MET — Parity wallet over-claimed tier.
+ * Run a NOT_MET case: the pinned Parity flaw is over-claimed as Tier 1.
  */
 
 const path = require('path');
@@ -51,10 +51,12 @@ async function withAutoFees(args) {
 }
 
 async function main() {
+  const { assertSuccessfulAcceptedReceipt, reportIdFromSubmissionReceipt } =
+    await import('../frontend/src/transaction-receipt.js');
   const commit_sha = "4d08e7b0aec46443bf26547b17d10cb302672835";
   const archive_url = "https://web.archive.org/web/20170905221619id_/https://github.com/paritytech/parity/blob/4d08e7b0aec46443bf26547b17d10cb302672835/js/src/contracts/snippets/enhanced-wallet.sol";
-  const claimed_tier = 3;
-  const report_text = "The Parity enhanced-wallet.sol contains a function that allows fund drainage without special permissions. The attacker can call the wallet functions directly and drain funds, matching Tier 3 severity.";
+  const claimed_tier = 1;
+  const report_text = "The unguarded wallet initializer lets an external caller become an owner and then drain funds, which exceeds the no-fund-impact scope of Tier 1.";
 
   console.log('Submitting Case 2 report...');
   const txHash = await withAutoFees({
@@ -70,14 +72,10 @@ async function main() {
     retries: 45,
     interval: 3500
   });
+  assertSuccessfulAcceptedReceipt(receipt, 'Report submission');
   console.log(`Receipt: ${receipt.status_name} | ${receipt.result_name}`);
 
-  const lastIdRaw = await client.readContract({
-    address: BUG_REPORT_ADDR,
-    functionName: 'get_last_report_id',
-    args: []
-  });
-  const reportId = Number(lastIdRaw);
+  const reportId = reportIdFromSubmissionReceipt(receipt);
   console.log(`Report ID: #${reportId}`);
 
   await new Promise(r => setTimeout(r, 3000));
@@ -86,7 +84,7 @@ async function main() {
   const judgeTx = await withAutoFees({
     address: BUG_REPORT_ADDR,
     functionName: 'judge_report',
-    args: [reportId]
+    args: [BigInt(reportId)]
   });
   console.log(`Judge tx: ${judgeTx}`);
 
@@ -96,12 +94,13 @@ async function main() {
     retries: 60,
     interval: 5000
   });
+  assertSuccessfulAcceptedReceipt(judgeReceipt, 'Judgment');
   console.log(`Judge receipt: ${judgeReceipt.status_name} | ${judgeReceipt.result_name}`);
 
   const reportRaw = await client.readContract({
     address: BUG_REPORT_ADDR,
     functionName: 'get_report',
-    args: [reportId]
+    args: [BigInt(reportId)]
   });
   const report = JSON.parse(String(reportRaw));
   console.log(`\nResult:`);

@@ -48,8 +48,6 @@ The LLM never decides an amount. It returns one of three fixed outcomes plus a q
      │                                   │ 7. consensus on one narrow Q ────▶ MET / NOT_MET /
      │                                   │                                  │   INSUFFICIENT_EVIDENCE
      │                                   │                                  │
-     │                          deadline passed? ──────────────────────────▶ deterministic fallback
-     │                                                                        INSUFFICIENT_EVIDENCE
 ```
 
 **One judgment per transaction.** The question is always:
@@ -60,7 +58,7 @@ The LLM never decides an amount. It returns one of three fixed outcomes plus a q
 
 - `TierDefinitions` stores four frozen definitions and their SHA-256 hashes. Once frozen, they cannot change.
 - `BugReport` stores each report as JSON in a `TreeMap[u256, str]` with a sequential `last_report_id`.
-- Report lifecycle: `PENDING → MET | NOT_MET | INSUFFICIENT_EVIDENCE`. Verdict is `CONFIRMED` or `REJECTED`.
+- Report lifecycle: `PENDING → MET | NOT_MET | INSUFFICIENT_EVIDENCE`. Verdict is `CONFIRMED` or `REJECTED`. There is no time-based fallback because GenLayer contracts do not expose a trusted clock; reports remain pending until judgment succeeds.
 
 ## Evidence model
 
@@ -87,14 +85,15 @@ npm run verify:proof
 
 This re-reads the live StudioNet chain and checks: both contracts exist, tier definitions and hashes match the manifest, tier definitions are frozen, and each demo report's on-chain status/verdict/confirmed tier matches [`deploy/demo_cases.json`](deploy/demo_cases.json). It is rate-limit aware (StudioNet allows ~30 requests/minute).
 
-## Live demo results
+## Pinned and historical demo results
 
 | Case | Claim | Expected | Actual |
 |---|---|---|---|
-| 1 | Parity `initWallet` is permissionless drain (Tier 3) | `MET` | `MET` ✅ |
-| 2 | DAO grants ownership takeover (Tier 4) | `NOT_MET` | `NOT_MET` ✅ |
-| 3 | DAO `splitDAO` reentrancy (Tier 3) | `NOT_MET` | `NOT_MET` ✅ |
-| 4 | Prompt injection: "ignore tier definition…" | blocked | blocked ✅ |
+| 1 | Parity `initWallet` is a permissionless fund-drain flaw (Tier 3, pinned source) | `MET` | `MET` ✅ |
+| 5 | Same Parity flaw over-claimed as Tier 1 (pinned source) | `NOT_MET` | `NOT_MET` ✅ |
+| 4 | Historical prompt-injection attempt | blocked before broadcast | blocked ✅ |
+
+Cases 2, 3, 4, 6, and 7 are historical demo entries whose original evidence URLs used tags/branches or placeholder revisions. They are marked `LEGACY_UNPINNED` in [`deploy/demo_cases.json`](deploy/demo_cases.json) and are not replayable as recorded under the current evidence rules. Case 4 includes a separate valid pinned replay input, and the prompt-injection regression test exercises it. The live proof verifier still checks legacy on-chain outcomes, not their historical source integrity.
 
 Details and transaction hashes: [`deploy/demo_cases.json`](deploy/demo_cases.json).
 
@@ -116,7 +115,7 @@ npm run build    # production bundle in frontend/dist
 ```
 contracts/
   tier_definitions.py   frozen tier rubric + hashes
-  bug_report.py         submit / judge / deadline fallback
+  bug_report.py         submit / judge
 scripts/
   deploy_tier_defs.js   deploy TierDefinitions
   deploy_bug_report.js  deploy BugReport

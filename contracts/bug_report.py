@@ -3,6 +3,43 @@ from genlayer import *
 import hashlib
 import json
 
+
+def _validate_evidence_url(commit_sha: str, archive_url: str):
+    archive_prefix = "https://web.archive.org/web/"
+    if not archive_url.startswith(archive_prefix) or "?" in archive_url or "#" in archive_url:
+        raise ValueError("archive_url must use the exact HTTPS web.archive.org host and an immutable id_ snapshot")
+
+    snapshot = archive_url[len(archive_prefix):]
+    timestamp = snapshot[:14]
+    if len(timestamp) != 14 or any(ch not in "0123456789" for ch in timestamp):
+        raise ValueError("archive_url must contain a 14-digit Wayback timestamp")
+    if snapshot[14:18] != "id_/":
+        raise ValueError("archive_url must use the immutable Wayback id_ form")
+
+    source_url = snapshot[18:]
+    if source_url.startswith("https://github.com/"):
+        parts = source_url.split("/")
+        if len(parts) < 8 or parts[5] != "blob":
+            raise ValueError("GitHub evidence must use /<owner>/<repo>/blob/<commit-sha>/<path>")
+        revision = parts[6]
+        source_path = parts[7:]
+    elif source_url.startswith("https://raw.githubusercontent.com/"):
+        parts = source_url.split("/")
+        if len(parts) < 7:
+            raise ValueError("Raw GitHub evidence must use /<owner>/<repo>/<commit-sha>/<path>")
+        revision = parts[5]
+        source_path = parts[6:]
+    else:
+        raise ValueError("archive_url must snapshot an exact github.com blob or raw.githubusercontent.com file")
+
+    if not parts[3] or not parts[4] or not source_path or any(not item for item in source_path):
+        raise ValueError("GitHub evidence must include an owner, repository, and source path")
+    if len(revision) != 40 or any(ch not in "0123456789abcdefABCDEF" for ch in revision):
+        raise ValueError("GitHub evidence must embed a 40-character commit SHA")
+    if revision.lower() != commit_sha.lower():
+        raise ValueError("GitHub evidence revision does not match commit_sha")
+
+
 class BugReport(gl.Contract):
     """
     Exploit Root-Cause & Tier Verifier (confirmation-only, no payout).
@@ -33,7 +70,6 @@ class BugReport(gl.Contract):
       - Verdict + verbatim quote; validators re-verify quote against own fetch
       - Immutable evidence: archive.org id_ snapshots (independent third party)
       - Vague inputs rejected up front (tier definitions frozen + hashed)
-      - Deadline + deterministic fallback: INSUFFICIENT_EVIDENCE after grace
       - Prompt injection blocked in both user input and fetched content
     """
 
@@ -67,19 +103,13 @@ class BugReport(gl.Contract):
             raise ValueError("claimed_tier must be between 1 and 4")
 
         clean_url = str(archive_url).strip()
-        if "web.archive.org" not in clean_url or "/web/" not in clean_url or "id_" not in clean_url:
-            raise ValueError("archive_url must be an archive.org id_ snapshot URL (web.archive.org/web/<ts>id_/...)")
-        if "id_/" not in clean_url:
-            raise ValueError("archive_url must use the immutable Wayback id_ form")
-        if "raw.githubusercontent.com" not in clean_url and "github.com" not in clean_url:
-            raise ValueError("archive_url must snapshot a GitHub source page or raw file")
-
         clean_sha = str(commit_sha).strip()
         if len(clean_sha) != 40:
             raise ValueError("commit_sha must be a 40-character SHA-1 hash")
         allowed_hex = "0123456789abcdefABCDEF"
         if any(ch not in allowed_hex for ch in clean_sha):
             raise ValueError("commit_sha must contain only hexadecimal characters")
+        _validate_evidence_url(clean_sha, clean_url)
 
         clean_report = str(report_text).strip()
         if len(clean_report) < 20:
@@ -127,8 +157,8 @@ class BugReport(gl.Contract):
             "verdict": None,
             "verbatim_quote": None,
             "rationale": None,
-            "created_at": int(gl.block.get_timestamp()),
-            "judged_at": None,
+            "created_at": 0,
+            "judged_at": 0,
             "submit_tx": None,
             "judge_tx": None
         }
@@ -147,22 +177,6 @@ class BugReport(gl.Contract):
         report_data = json.loads(str(self.reports[d_key]))
         if report_data.get("status") != "PENDING":
             raise ValueError(f"Report {report_id} already judged (status: {report_data.get('status')})")
-
-        # Deadline fallback: if grace period passed (7 days), auto-mark INSUFFICIENT_EVIDENCE
-        current_ts = int(gl.block.get_timestamp())
-        created_at = report_data.get("created_at", 0)
-        if current_ts > created_at + 604800:
-            report_data["status"] = "INSUFFICIENT_EVIDENCE"
-            report_data["verdict"] = "REJECTED"
-            report_data["judged_at"] = current_ts
-            self.reports[d_key] = json.dumps(report_data)
-            return json.dumps({
-                "outcome": "INSUFFICIENT_EVIDENCE",
-                "verdict": "REJECTED",
-                "confirmed_tier": None,
-                "verbatim_quote": "",
-                "rationale": "Judgment deadline exceeded — report defaults to INSUFFICIENT_EVIDENCE"
-            })
 
         # Fetch frozen tier definition from TierDefinitions contract
         tier_def_contract = gl.get_contract_at(self.tier_definitions_address)
@@ -283,7 +297,7 @@ class BugReport(gl.Contract):
         report_data["confirmed_tier"] = confirmed_tier
         report_data["verbatim_quote"] = quote
         report_data["rationale"] = rationale
-        report_data["judged_at"] = int(gl.block.get_timestamp())
+        report_data["judged_at"] = 0
 
         self.reports[d_key] = json.dumps(report_data)
 
@@ -294,28 +308,6 @@ class BugReport(gl.Contract):
             "verbatim_quote": quote,
             "rationale": rationale
         })
-
-    @gl.public.write
-    def mark_insufficient_evidence(self, report_id: int) -> bool:
-        """Anyone can call after the judgment deadline to mark an unjudged report as INSUFFICIENT_EVIDENCE."""
-        d_key = u256(report_id)
-        if d_key not in self.reports:
-            raise ValueError(f"Report {report_id} not found")
-
-        report_data = json.loads(str(self.reports[d_key]))
-        if report_data.get("status") != "PENDING":
-            raise ValueError(f"Report {report_id} already judged")
-
-        current_ts = int(gl.block.get_timestamp())
-        created_at = report_data.get("created_at", 0)
-        if current_ts <= created_at + 604800:
-            raise ValueError("Judgment deadline has not yet passed")
-
-        report_data["status"] = "INSUFFICIENT_EVIDENCE"
-        report_data["verdict"] = "REJECTED"
-        report_data["judged_at"] = current_ts
-        self.reports[d_key] = json.dumps(report_data)
-        return True
 
     @gl.public.view
     def get_report(self, report_id: int) -> str:

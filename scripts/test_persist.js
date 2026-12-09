@@ -30,6 +30,8 @@ const client = createClient({
 const DEPLOY_PATH = path.join(__dirname, '..', 'deploy', 'deployed_contracts.json');
 const manifest = JSON.parse(fs.readFileSync(DEPLOY_PATH, 'utf8'));
 const BUG_REPORT_ADDR = manifest.BugReport.address;
+const PINNED_SHA = '4d08e7b0aec46443bf26547b17d10cb302672835';
+const PINNED_ARCHIVE_URL = 'https://web.archive.org/web/20170905221619id_/https://github.com/paritytech/parity/blob/4d08e7b0aec46443bf26547b17d10cb302672835/js/src/contracts/snippets/enhanced-wallet.sol';
 
 console.log(`BugReport: ${BUG_REPORT_ADDR}\n`);
 
@@ -68,8 +70,8 @@ async function main() {
       address: BUG_REPORT_ADDR,
       functionName: 'submit_report',
       args: [
-        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "https://web.archive.org/web/20170225192839id_/https://example.com/",
+        PINNED_SHA,
+        PINNED_ARCHIVE_URL,
         1,
         "test report text for persistence validation"
       ],

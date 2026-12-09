@@ -14,14 +14,13 @@ This is the step most tutorials skip, and it decides whether your project works 
 
 - `raw.githubusercontent.com` — **unreachable**
 - Wikipedia `?oldid=` — **unreachable**
-- `web.archive.org/web/<ts>id_/...` — **reachable** ✅
+- `https://web.archive.org/web/<14-digit timestamp>id_/...` — **reachable** ✅
 - `registry.npmjs.org` — reachable
 
-So the contract must require archive.org `id_` URLs. An `id_` URL returns the raw archived resource without the Wayback toolbar, which makes text extraction reliable. The contract validates this in `submit_report`:
+So the contract requires an exact HTTPS Wayback host and `id_` URL, then verifies that its embedded GitHub blob/raw URL contains the same 40-character commit SHA submitted with the report. An `id_` URL returns the raw archived resource without the Wayback toolbar, which makes text extraction reliable. The accepted format is:
 
-```python
-if "web.archive.org" not in clean_url or "/web/" not in clean_url or "id_" not in clean_url:
-    raise ValueError("archive_url must be an archive.org id_ snapshot URL")
+```text
+https://web.archive.org/web/<14-digit timestamp>id_/https://github.com/<owner>/<repo>/blob/<commit-sha>/<path>
 ```
 
 ## 3. Freeze and hash the tier rubric
@@ -44,19 +43,20 @@ Store the resulting address in `deploy/deployed_contracts.json`. The hashes let 
 
 ## 4. Write the BugReport contract
 
-`contracts/bug_report.py` has three public write methods:
+`contracts/bug_report.py` has two public write methods:
 
 - `submit_report(commit_sha, archive_url, claimed_tier, report_text)`
 - `judge_report(report_id)`
-- `mark_insufficient_evidence(report_id)` (deadline fallback)
 
 And read methods: `get_report`, `get_report_count`, `get_last_report_id`.
 
 Three GenVM-specific lessons cost us the most time:
 
-1. **There is no `gl.block`.** We originally used `gl.block.timestamp` for created/judged timestamps. Every transaction reached consensus and then rolled back with `AttributeError: module 'genlayer.gl' has no attribute 'block'`. The fix: use deterministic `0` sentinels for timestamps, or a value passed in explicitly. Never depend on wall-clock time.
+1. **There is no `gl.block`.** Store deterministic `0` sentinels for timestamps; never depend on wall-clock time or caller-supplied time. As a result, the contract cannot safely enforce a time-based fallback. Reports remain pending until a judgment transaction succeeds; `INSUFFICIENT_EVIDENCE` remains a validator outcome.
 2. **Counters and TreeMap keys must be `u256`.** Use `u256(0)`, `TreeMap[u256, str]`, and `self.last_report_id + u256(1)`.
 3. **State must be written before/around the nondeterministic call carefully.** Our early version returned a judgment without persisting the report, so the tx looked accepted but state vanished. Persist `PENDING` first in `submit_report`, then update the same key in `judge_report`.
+
+Evidence URLs are checked against the exact `https://web.archive.org/web/<14-digit timestamp>id_/` form. The embedded URL must be a `github.com` blob or `raw.githubusercontent.com` source URL with a 40-character revision matching `commit_sha`.
 
 ## 5. Block vague input and prompt injection deterministically
 

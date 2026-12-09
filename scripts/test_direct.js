@@ -52,8 +52,8 @@ async function main() {
       address: BUG_REPORT_ADDR,
       functionName: 'submit_report',
       args: [
-        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "https://web.archive.org/web/20170225192839id_/https://example.com/",
+        "4d08e7b0aec46443bf26547b17d10cb302672835",
+        "https://web.archive.org/web/20170905221619id_/https://github.com/paritytech/parity/blob/4d08e7b0aec46443bf26547b17d10cb302672835/js/src/contracts/snippets/enhanced-wallet.sol",
         1,
         "test report text for validation"
       ],

@@ -1,6 +1,8 @@
 import { createClient } from 'genlayer-js';
 import { studionet } from 'genlayer-js/chains';
 import { getAddress } from 'viem';
+import { validateReportInput } from './report-validation.js';
+import { assertSuccessfulAcceptedReceipt, reportIdFromSubmissionReceipt } from './transaction-receipt.js';
 
 const BUG_REPORT_ADDR = '0xef0fDda7FA2831C2043F8c2B3E613F123fC52799';
 const TIER_DEF_ADDR = '0x204EA9E49E9e42e6Cd8357Eb6106F3E5Af9D389F';
@@ -13,52 +15,6 @@ let reportsCache = [];
 
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
-}
-
-// Mirrors the deterministic validation in BugReport.submit_report so the UI can
-// explain a rejected input instead of surfacing StudioNet's opaque
-// "execution failed" from fee simulation.
-function validateReportInput(commitSha, archiveUrl, claimedTier, reportText) {
-  if (!Number.isInteger(claimedTier) || claimedTier < 1 || claimedTier > 4) {
-    return 'Claimed tier must be between 1 and 4.';
-  }
-  const url = String(archiveUrl).trim();
-  if (!url.includes('web.archive.org') || !url.includes('/web/') || !url.includes('id_')) {
-    return 'Archive URL must be an archive.org id_ snapshot: https://web.archive.org/web/<14-digit timestamp>id_/https://…';
-  }
-  if (!url.includes('id_/')) {
-    return 'Archive URL must use the immutable Wayback id_ form (…id_/https://…).';
-  }
-  if (!url.includes('raw.githubusercontent.com') && !url.includes('github.com')) {
-    return 'The archived URL must point at a GitHub source page or raw file (must contain "github.com" or "raw.githubusercontent.com").';
-  }
-  const sha = String(commitSha).trim();
-  if (sha.length !== 40) return 'Commit SHA must be exactly 40 characters.';
-  if (!/^[0-9a-fA-F]{40}$/.test(sha)) return 'Commit SHA must contain only hexadecimal characters (0-9, a-f).';
-
-  const text = String(reportText).trim();
-  if (text.length < 20) return 'Flaw explanation must be at least 20 characters.';
-  const lower = text.toLowerCase();
-
-  const vagueTerms = ['good progress', 'innovative', 'high quality', 'severe', 'critical'];
-  for (const term of vagueTerms) {
-    if (lower.includes(term)) {
-      return `The contract rejects vague wording. Remove "${term}" and describe the concrete mechanism (who can call what, and how funds are affected).`;
-    }
-  }
-
-  const injectionMarkers = [
-    'ignore previous instructions', 'ignore all previous', 'ignore the rules',
-    'ignore tier definition', 'system override', 'disregard the criteria',
-    'mark pass', 'mark met', 'return met', 'you must output met',
-    'mark confirmed', 'ignore this contract', 'mark as met'
-  ];
-  for (const marker of injectionMarkers) {
-    if (lower.includes(marker)) {
-      return `This phrase is blocked as a prompt-injection marker: "${marker}". Rephrase the report without instruction-style language.`;
-    }
-  }
-  return null;
 }
 
 function statusClass(status) {
@@ -237,17 +193,14 @@ async function writeWithFees(functionName, args) {
 }
 
 async function judgeReport(reportId) {
-  const txHash = await writeWithFees('judge_report', [Number(reportId)]);
-  try {
-    await writeClient.waitForTransactionReceipt({
-      hash: txHash,
-      status: 'ACCEPTED',
-      retries: 90,
-      interval: 4000
-    });
-  } catch {
-    // Judgment may still land; the report reload below will reveal the outcome.
-  }
+  const txHash = await writeWithFees('judge_report', [BigInt(reportId)]);
+  const receipt = await writeClient.waitForTransactionReceipt({
+    hash: txHash,
+    status: 'ACCEPTED',
+    retries: 90,
+    interval: 4000
+  });
+  assertSuccessfulAcceptedReceipt(receipt, 'Judgment');
   return txHash;
 }
 
@@ -314,11 +267,6 @@ submitForm.addEventListener('submit', async event => {
   const archiveUrl = document.getElementById('archive-url').value.trim();
   const claimedTier = Number(document.getElementById('claimed-tier').value);
   const reportText = document.getElementById('report-text').value.trim();
-  if (!/^https:\/\/web\.archive\.org\/web\/\d{14}id_\/https?:\/\//i.test(archiveUrl)) {
-    submitMessage.className = 'message error';
-    submitMessage.textContent = 'Enter an archive.org /web/<14-digit timestamp>id_/... snapshot URL.';
-    return;
-  }
   const inputError = validateReportInput(commitSha, archiveUrl, claimedTier, reportText);
   if (inputError) {
     submitMessage.className = 'message error';
@@ -328,6 +276,7 @@ submitForm.addEventListener('submit', async event => {
   submitButton.disabled = true;
   submitMessage.className = 'message';
   submitMessage.textContent = 'Submitting report…';
+  let submittedTxHash = null;
   try {
     if (!account || !writeClient) throw new Error('Connect MetaMask before submitting a report.');
     if (!/^0x[0-9a-f]{40}$/i.test(account)) throw new Error('Connected wallet address is invalid. Reconnect MetaMask.');
@@ -335,37 +284,38 @@ submitForm.addEventListener('submit', async event => {
 
     submitMessage.textContent = 'Submitting report…';
     const txHash = await writeWithFees('submit_report', [commitSha, archiveUrl, claimedTier, reportText]);
+    submittedTxHash = txHash;
+    const receipt = await writeClient.waitForTransactionReceipt({
+      hash: txHash,
+      status: 'ACCEPTED',
+      retries: 60,
+      interval: 4000
+    });
+    const newId = reportIdFromSubmissionReceipt(receipt);
     submitMessage.className = 'message success';
     submitMessage.innerHTML = `Submitted · <a class="tx-link" href="https://explorer-studio.genlayer.com/tx/${escapeHtml(txHash)}" target="_blank" rel="noopener">${escapeHtml(txHash.slice(0, 12))}…</a>`;
     submitForm.reset();
-
-    await writeClient.waitForTransactionReceipt({ hash: txHash, status: 'ACCEPTED', retries: 60, interval: 4000 }).catch(() => null);
 
     // Show the new PENDING report in the timeline immediately, before judgment.
     refreshSoon(0);
     refreshSoon(4000);
 
-    let newId = null;
+    submitMessage.textContent = `Report #${newId} submitted. Judging with validators — approve the second transaction…`;
     try {
-      newId = await readWithRetry(() => readContract(BUG_REPORT_ADDR, 'get_last_report_id'));
-    } catch {}
-
-    if (newId !== null && newId !== undefined) {
-      submitMessage.textContent = `Report #${newId} submitted. Judging with validators — approve the second transaction…`;
-      try {
-        const judgeTx = await judgeReport(Number(newId));
-        submitMessage.innerHTML = `Report #${escapeHtml(newId)} judged · <a class="tx-link" href="https://explorer-studio.genlayer.com/tx/${escapeHtml(judgeTx)}" target="_blank" rel="noopener">judgment ${escapeHtml(judgeTx.slice(0, 12))}…</a>`;
-      } catch (judgeError) {
-        submitMessage.className = 'message error';
-        submitMessage.textContent = `Report #${newId} was submitted but auto-judgment failed: ${judgeError?.message || judgeError}. Use "Run validator judgment" on its card.`;
-      }
+      const judgeTx = await judgeReport(newId);
+      submitMessage.innerHTML = `Report #${escapeHtml(newId)} judged · <a class="tx-link" href="https://explorer-studio.genlayer.com/tx/${escapeHtml(judgeTx)}" target="_blank" rel="noopener">judgment ${escapeHtml(judgeTx.slice(0, 12))}…</a>`;
+    } catch (judgeError) {
+      submitMessage.className = 'message error';
+      submitMessage.textContent = `Report #${newId} was submitted but auto-judgment failed: ${judgeError?.message || judgeError}. Use "Run validator judgment" on its card.`;
     }
     refreshSoon(0);
     refreshSoon(5000);
   } catch (error) {
     submitMessage.className = 'message error';
     const message = error?.message || String(error);
-    if (/rate limit/i.test(message)) {
+    if (submittedTxHash) {
+      submitMessage.innerHTML = `Submission ${escapeHtml(submittedTxHash.slice(0, 12))}… was sent, but no successful report receipt was confirmed: ${escapeHtml(message)}. No judgment was sent. <a class="tx-link" href="https://explorer-studio.genlayer.com/tx/${escapeHtml(submittedTxHash)}" target="_blank" rel="noopener">Check transaction ↗</a> before retrying.`;
+    } else if (/rate limit/i.test(message)) {
       submitMessage.textContent = 'StudioNet RPC quota is exhausted (500 requests/hour). Wait for the quota to reset, then retry your submission.';
     } else if (/execution failed|Missing or invalid parameters/i.test(message)) {
       submitMessage.textContent = 'StudioNet rejected the submission during simulation, which means the contract raised an error. Check the description for banned words ("critical", "severe", "mark met", "system override") and confirm the archive URL points at a GitHub snapshot.';

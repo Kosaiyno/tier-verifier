@@ -6,6 +6,7 @@
   "type": "commonjs",
   "scripts": {
     "deploy": "node scripts/deploy.js",
+    "test": "npm --prefix frontend test && python -m unittest discover -s tests",
     "verify:proof": "node scripts/verify_proof.js",
     "frontend:dev": "npm --prefix frontend run dev",
     "frontend:build": "npm --prefix frontend run build"

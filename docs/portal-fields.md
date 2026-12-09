@@ -34,7 +34,7 @@ Bug-bounty and audit severity is subjective and inconsistently enforced. A payou
 4. Each validator fetches the same archive.org `id_` snapshot, keyword-centers the excerpt, and asks the narrow question.
 5. Validators compare outcomes and re-verify the leader's verbatim quote against their own copy.
 6. The report transitions `PENDING → MET | NOT_MET | INSUFFICIENT_EVIDENCE`.
-7. A deadline fallback deterministically resolves unjudged reports to `INSUFFICIENT_EVIDENCE`.
+7. There is no time-based fallback: the contract has no trusted clock. A report stays pending until a judgment transaction succeeds.
 
 ## Deployed contracts (GenLayer StudioNet, chain 61999)
 
